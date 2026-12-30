@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>فراخ الفضاء - شيكو 3D</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Cairo -->
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Cairo', sans-serif;
+      background: #020617;
+      color: #f8fafc;
+    }
+    #game-container {
+      position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .btn-3d {
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-3d:active {
+      transform: translateY(2px) scale(0.96);
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Canvas Container -->
+  <div id="game-container"></div>
+
+  <!-- Top HUD Bar -->
+  <div class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="flex items-center gap-2 pointer-events-auto flex-wrap">
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-lg">🍗</div>
+        <div>
+          <div class="text-[10px] text-amber-100 font-bold leading-none">النقاط</div>
+          <div id="score-text" class="text-lg font-black text-amber-300 leading-tight">0</div>
+        </div>
+      </div>
+
+      <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-1.5">
+        <div class="text-[11px] text-sky-200 font-bold">الموجة</div>
+        <div id="wave-text" class="text-lg font-black text-sky-400">1</div>
+      </div>
+
+      <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-1.5">
+        <div class="text-[11px] text-emerald-200 font-bold">السلاح</div>
+        <div id="weapon-text" class="text-lg font-black text-emerald-400">Lv.1</div>
+      </div>
+
+      <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-1">
+        <span id="lives-text" class="text-base tracking-widest">❤️❤️❤️</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-sound" class="btn-3d glass-panel rounded-2xl w-11 h-11 flex items-center justify-center text-lg cursor-pointer" title="الصوت">
+        🔊
+      </button>
+      <button id="btn-restart" class="btn-3d glass-panel rounded-2xl px-4 h-11 font-extrabold text-sm text-amber-300 hover:bg-slate-800/80 cursor-pointer">
+        إعادة
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Center Brand Title -->
+  <div class="fixed top-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none hidden sm:flex items-center justify-center">
+    <div class="glass-panel rounded-full px-6 py-1.5 border border-white/40 shadow-xl">
+      <span class="text-xl font-black tracking-widest text-white drop-shadow-[0_2px_6px_rgba(2,132,199,0.9)]">shicooo</span>
+    </div>
+  </div>
+
+  <!-- Stage Banner (Shows briefly between waves) -->
+  <div id="stage-banner" class="fixed inset-0 z-30 hidden items-center justify-center pointer-events-none">
+    <div class="glass-panel rounded-3xl px-8 py-4 border border-amber-300/60 text-center animate-bounce">
+      <div id="stage-banner-title" class="text-3xl sm:text-4xl font-black text-amber-300">المرحلة 1</div>
+      <div id="stage-banner-sub" class="text-sm font-bold text-sky-100 mt-1">استعد للهجوم!</div>
+    </div>
+  </div>
+
+  <!-- Mobile / Quick Touch Controls -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-4 sm:hidden">
+    <button id="btn-left" class="btn-3d glass-panel w-14 h-14 rounded-2xl flex items-center justify-center text-2xl text-sky-300">➡️</button>
+    <button id="btn-fire" class="btn-3d glass-panel px-5 h-14 rounded-2xl flex items-center justify-center gap-1.5 text-lg font-black text-orange-300 border-orange-400/50">
+      <span>🔥</span><span>ضرب</span>
+    </button>
+    <button id="btn-right" class="btn-3d glass-panel w-14 h-14 rounded-2xl flex items-center justify-center text-2xl text-sky-300">⬅️</button>
+  </div>
+
+  <!-- Side Download Button -->
+  <div class="fixed right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-3">
+    <button id="btn-edit-names" class="btn-3d glass-panel rounded-2xl p-3 flex flex-col items-center gap-1 border-amber-400/40 hover:bg-amber-900/50 cursor-pointer" title="تغيير أسماء الهدايا">
+      <span class="text-xl">✏️</span>
+      <span class="text-[11px] font-extrabold text-amber-300">الأسامي</span>
+    </button>
+    <button id="btn-download" class="btn-3d glass-panel rounded-2xl p-3 flex flex-col items-center gap-1 border-sky-400/30 hover:bg-sky-900/50 cursor-pointer" title="تحميل اللعبة">
+      <span class="text-xl">⬇️</span>
+      <span class="text-[11px] font-extrabold text-sky-300">تحميل</span>
+    </button>
+  </div>
+
+  <!-- Custom Gift Names Modal -->
+  <div id="names-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass-panel w-full max-w-xs rounded-3xl p-5 text-center border border-amber-400/40 shadow-2xl">
+      <h3 class="text-lg font-black text-amber-300 mb-2">تغيير أسماء الهدايا</h3>
+      <p class="text-xs text-slate-300 font-bold mb-3">اكتب الأسامي مفصولة بفاصلة ( , )</p>
+      <input id="gift-names-input" type="text" placeholder="Shico, Mona, Dody, Emy"
+        class="w-full rounded-xl bg-slate-900/90 border border-slate-600 focus:border-amber-400 focus:outline-none px-4 py-2.5 text-center text-white font-bold mb-4" />
+      <div class="flex gap-2">
+        <button id="names-save-btn" class="btn-3d flex-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold py-2.5 cursor-pointer">
+          حفظ
+        </button>
+        <button id="names-cancel-btn" class="btn-3d flex-1 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-extrabold py-2.5 cursor-pointer">
+          إلغاء
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass-panel w-full max-w-xs rounded-3xl p-6 text-center border border-amber-400/40 shadow-2xl">
+      <div id="overlay-emoji" class="text-5xl mb-2">💥</div>
+      <h2 id="overlay-title" class="text-2xl font-black text-amber-300 mb-2">انتهت المعركة!</h2>
+      <p id="overlay-msg" class="text-sm text-slate-200 font-bold mb-5"></p>
+      <button id="overlay-btn" class="btn-3d w-full rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black py-3 text-lg cursor-pointer">
+        العب تاني
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // Scene & Core State
+    let scene, camera, renderer;
+    let playerGroup, enemyGroup, bulletGroup, eggGroup, dropGroup, fxGroup, starGroup;
+    let clock = new THREE.Clock();
+
+    const BOUNDS_X = 11.5;
+    const PLAYER_Y = -6.8;
+
+    let score = 0;
+    let wave = 1;
+    let lives = 3;
+    let weaponLevel = 1; // 1 to 5
+    let gameActive = true;
+    let invulnTimer = 0;
+    let fireCooldown = 0;
+    let swarmDir = 1;
+    let swarmOffset = 0;
+    let eggTimer = 0.8;
+    let shakeTimer = 0; // Screen shake timer when hit!
+
+    // Input state
+    const keys = { left: false, right: false, up: false, down: false, fire: false };
+    let pointerActive = false;
+    let targetX = 0;
+
+    let chickens = [];
+    let bullets = [];
+    let eggs = [];
+    let drops = [];
+    let particles = [];
+    let clouds = [];
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    // UI Elements
+    const scoreText = document.getElementById('score-text');
+    const waveText = document.getElementById('wave-text');
+    const weaponText = document.getElementById('weapon-text');
+    const livesText = document.getElementById('lives-text');
+    const stageBanner = document.getElementById('stage-banner');
+    const stageBannerTitle = document.getElementById('stage-banner-title');
+    const stageBannerSub = document.getElementById('stage-banner-sub');
+    const overlay = document.getElementById('overlay');
+    const overlayEmoji = document.getElementById('overlay-emoji');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayMsg = document.getElementById('overlay-msg');
+    const overlayBtn = document.getElementById('overlay-btn');
+    const btnSound = document.getElementById('btn-sound');
+    const btnRestart = document.getElementById('btn-restart');
+    const btnDownload = document.getElementById('btn-download');
+    const btnEditNames = document.getElementById('btn-edit-names');
+    const namesModal = document.getElementById('names-modal');
+    const giftNamesInput = document.getElementById('gift-names-input');
+    const namesSaveBtn = document.getElementById('names-save-btn');
+    const namesCancelBtn = document.getElementById('names-cancel-btn');
+
+    function playSound(type) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        if (type === 'shoot') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(220, now + 0.08);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.start(now); osc.stop(now + 0.09);
+        } else if (type === 'chicken') {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.exponentialRampToValueAtTime(120, now + 0.1);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.start(now); osc.stop(now + 0.11);
+        } else if (type === 'powerup') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.07);
+          osc.frequency.setValueAtTime(783.99, now + 0.14);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now); osc.stop(now + 0.28);
+        } else if (type === 'hit') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.exponentialRampToValueAtTime(50, now + 0.3);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc.start(now); osc.stop(now + 0.32);
+        }
+      } catch (e) {}
+    }
+
+    function updateHUD() {
+      scoreText.textContent = String(score);
+      waveText.textContent = String(wave);
+      weaponText.textContent = `Lv.${weaponLevel}`;
+      livesText.textContent = '❤️'.repeat(Math.max(0, lives));
+    }
+
+    function showStageBanner(lvl) {
+      stageBannerTitle.textContent = `المرحلة ${lvl}`;
+      stageBannerSub.textContent = lvl === 1 ? 'استعد للهجوم!' : 'أخطار نارية وسرب أسرع!';
+      stageBanner.classList.remove('hidden');
+      stageBanner.classList.add('flex');
+      setTimeout(() => {
+        stageBanner.classList.add('hidden');
+        stageBanner.classList.remove('flex');
+      }, 1700);
+    }
+
+    function spawnParticles(x, y, z, colorHex, count = 10) {
+      const geo = new THREE.SphereGeometry(0.16, 6, 6);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        const angle = Math.random() * Math.PI * 2;
+        const spd = 2.5 + Math.random() * 6;
+        particles.push({
+          mesh: m,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          vz: (Math.random() - 0.5) * 3,
+          life: 0.35 + Math.random() * 0.25
+        });
+        fxGroup.add(m);
+      }
+    }
+
+    function buildClouds() {
+      const starGeo = new THREE.SphereGeometry(0.11, 6, 6);
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+      for (let i = 0; i < 120; i++) {
+        const s = new THREE.Mesh(starGeo, starMat);
+        s.position.set((Math.random() - 0.5) * 40, (Math.random() - 0.5) * 28, -6 - Math.random() * 10);
+        const scale = 0.5 + Math.random() * 1.1;
+        s.scale.setScalar(scale);
+        starGroup.add(s);
+        clouds.push({ mesh: s, speed: 1.8 + Math.random() * 3.8 });
+      }
+    }
+
+    function buildPlayer() {
+      playerGroup = new THREE.Group();
+      const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.18 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.22 });
+      const canopyMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.4, roughness: 0.1 });
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.44, 2.0, 12), silverMat);
+      body.scale.set(1.1, 1.0, 0.75);
+      playerGroup.add(body);
+
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.8, 12), goldMat);
+      nose.position.y = 1.35;
+      playerGroup.add(nose);
+
+      const wings = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 0.14), silverMat);
+      wings.position.y = -0.15;
+      playerGroup.add(wings);
+
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), canopyMat);
+      canopy.scale.set(0.8, 1.5, 0.7);
+      canopy.position.set(0, 0.25, 0.25);
+      playerGroup.add(canopy);
+
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.8, 8), flameMat);
+      flame.rotation.x = Math.PI;
+      flame.position.y = -1.35;
+      playerGroup.add(flame);
+
+      playerGroup.position.set(0, PLAYER_Y, 0);
+      scene.add(playerGroup);
+    }
+
+    function createChickenMesh(hp) {
+      const g = new THREE.Group();
+      const bodyColor = hp >= 3 ? 0xf59e0b : hp === 2 ? 0xfecaca : 0xffffff;
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(0.55, 12, 12),
+        new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4 })
+      );
+      body.scale.set(1.0, 1.05, 0.85);
+      g.add(body);
+
+      const comb = new THREE.Mesh(
+        new THREE.ConeGeometry(0.18, 0.35, 6),
+        new THREE.MeshStandardMaterial({ color: 0xef4444 })
+      );
+      comb.position.set(0, 0.62, 0);
+      g.add(comb);
+
+      const beak = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.28, 6),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15 })
+      );
+      beak.rotation.x = Math.PI / 2;
+      beak.position.set(0, 0.05, 0.52);
+      g.add(beak);
+
+      const wingGeo = new THREE.BoxGeometry(0.45, 0.2, 0.16);
+      const wingMat = new THREE.MeshStandardMaterial({ color: bodyColor });
+      const wL = new THREE.Mesh(wingGeo, wingMat); wL.position.set(-0.68, 0.05, 0);
+      const wR = new THREE.Mesh(wingGeo, wingMat); wR.position.set(0.68, 0.05, 0);
+      g.add(wL, wR);
+      g.userData = { wL, wR };
+      return g;
+    }
+
+    function spawnWave(lvl) {
+      while (enemyGroup.children.length) enemyGroup.remove(enemyGroup.children[0]);
+      chickens = [];
+      swarmOffset = 0;
+      swarmDir = 1;
+      showStageBanner(lvl);
+
+      const rows = Math.min(5, 2 + Math.floor(lvl / 1));
+      const cols = Math.min(8, 5 + Math.floor((lvl + 1) / 2));
+      const hpPerChicken = lvl >= 4 ? 3 : lvl >= 2 ? 2 : 1;
+      const pattern = (lvl - 1) % 3;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const baseX = (c - (cols - 1) / 2) * 2.15;
+          let baseY = 5.4 - r * 1.55;
+          if (pattern === 1) baseY -= Math.abs(c - (cols - 1) / 2) * 0.35; // V shape
+          else if (pattern === 2) baseY += Math.sin(c * 0.9) * 0.45; // Wave shape
+
+          const mesh = createChickenMesh(hpPerChicken);
+          mesh.position.set(baseX, baseY, 0);
+          enemyGroup.add(mesh);
+          chickens.push({
+            mesh,
+            baseX,
+            baseY,
+            hp: hpPerChicken,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+    }
+
+    // Fire Weapons (Up to 5 streams - BIG, BRIGHT, CLEAR Lasers!)
+    function fireWeapon() {
+      if (!gameActive || fireCooldown > 0) return;
+      fireCooldown = Math.max(0.13, 0.21 - (weaponLevel - 1) * 0.015);
+      playSound('shoot');
+
+      const px = playerGroup.position.x;
+      const py = playerGroup.position.y + 1.15;
+
+      // Bright muzzle flash particles
+      spawnParticles(px, py + 0.1, 0.2, 0xfef08a, 4);
+
+      const patterns = {
+        1: [{ ox: 0, vx: 0 }],
+        2: [{ ox: -0.45, vx: 0 }, { ox: 0.45, vx: 0 }],
+        3: [{ ox: 0, vx: 0 }, { ox: -0.5, vx: -2.6 }, { ox: 0.5, vx: 2.6 }],
+        4: [{ ox: -0.35, vx: -1.1 }, { ox: 0.35, vx: 1.1 }, { ox: -0.75, vx: -3.4 }, { ox: 0.75, vx: 3.4 }],
+        5: [{ ox: 0, vx: 0 }, { ox: -0.45, vx: -1.8 }, { ox: 0.45, vx: 1.8 }, { ox: -0.85, vx: -4.2 }, { ox: 0.85, vx: 4.2 }]
+      };
+
+      const shots = patterns[weaponLevel] || patterns[1];
+      shots.forEach(s => {
+        const outer = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.18, 1.35, 8),
+          new THREE.MeshBasicMaterial({ color: weaponLevel >= 4 ? 0xf97316 : 0x38bdf8 })
+        );
+        const core = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09, 0.09, 1.15, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        outer.add(core);
+        outer.position.set(px + s.ox, py, 0.2);
+        bulletGroup.add(outer);
+        bullets.push({ mesh: outer, vx: s.vx, vy: 22.5 });
+      });
+    }
+
+    // Spawn Golden Name Gift Box ("Shico", "Mona", "Dody", "Emy") or Cooked Chicken Drumstick!
+    let GIFT_NAMES = ['Shico', 'Mona', 'Dody', 'Emy'];
+    let giftNameIndex = 0;
+
+    function createDrumstickMesh() {
+      const g = new THREE.Group();
+      // Cooked golden-brown meat part
+      const meatMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.45, metalness: 0.1 });
+      const meat = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), meatMat);
+      meat.scale.set(0.95, 1.35, 0.85);
+      meat.position.y = 0.25;
+      g.add(meat);
+
+      // Bone handle
+      const boneMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
+      const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.55, 8), boneMat);
+      bone.position.y = -0.32;
+      g.add(bone);
+
+      // Bone knob
+      const knobL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), boneMat);
+      knobL.position.set(-0.08, -0.58, 0);
+      const knobR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), boneMat);
+      knobR.position.set(0.08, -0.58, 0);
+      g.add(knobL, knobR);
+
+      g.rotation.z = 0.4;
+      return g;
+    }
+
+    function createNamedGiftMesh(nameText) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Golden glowing gift box pill
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.roundRect(14, 22, 228, 84, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      // Bold Golden Name text
+      ctx.font = '900 66px Cairo, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#f59e0b';
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(nameText, 128, 66);
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#d97706';
+      ctx.strokeText(nameText, 128, 66);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(2.15, 1.08, 1);
+      return sprite;
+    }
+
+    function spawnDrop(x, y) {
+      const isWeapon = Math.random() < 0.38;
+      let mesh;
+      if (isWeapon) {
+        const name = GIFT_NAMES[giftNameIndex % GIFT_NAMES.length];
+        giftNameIndex++;
+        mesh = createNamedGiftMesh(name);
+      } else {
+        mesh = createDrumstickMesh();
+      }
+      mesh.position.set(x, y, 0.3);
+      dropGroup.add(mesh);
+      drops.push({ mesh, isWeapon, vy: -4.2 });
+    }
+
+    // Drop Egg (or Fiery Hazard Meteor/Egg in higher stages!)
+    function spawnEgg() {
+      if (chickens.length === 0) return;
+      const shooter = chickens[Math.floor(Math.random() * chickens.length)];
+      const isHazard = wave >= 2 && Math.random() < Math.min(0.45, 0.18 + (wave - 2) * 0.08);
+
+      let egg;
+      if (isHazard) {
+        // Dangerous fast red-orange fiery egg/meteor!
+        egg = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.36, 0),
+          new THREE.MeshStandardMaterial({
+            color: 0xef4444,
+            emissive: 0xdc2626,
+            emissiveIntensity: 0.7,
+            roughness: 0.3
+          })
+        );
+      } else {
+        egg = new THREE.Mesh(
+          new THREE.SphereGeometry(0.28, 10, 10),
+          new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.25 })
+        );
+        egg.scale.set(0.85, 1.25, 0.85);
+      }
+      egg.position.set(shooter.mesh.position.x, shooter.mesh.position.y - 0.6, 0);
+      eggGroup.add(egg);
+      eggs.push({
+        mesh: egg,
+        isHazard,
+        vy: isHazard ? -(8.2 + wave * 0.6) : -(5.8 + wave * 0.45)
+      });
+    }
+
+    function resetGame() {
+      while (bulletGroup.children.length) bulletGroup.remove(bulletGroup.children[0]);
+      while (eggGroup.children.length) eggGroup.remove(eggGroup.children[0]);
+      while (dropGroup.children.length) dropGroup.remove(dropGroup.children[0]);
+      bullets = [];
+      eggs = [];
+      drops = [];
+      score = 0;
+      wave = 1;
+      lives = 3;
+      weaponLevel = 1;
+      invulnTimer = 0;
+      shakeTimer = 0;
+      eggTimer = 0.8;
+      gameActive = true;
+      playerGroup.position.set(0, PLAYER_Y, 0);
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+      updateHUD();
+      spawnWave(1);
+    }
+
+    function bindEvents() {
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+        if (e.code === 'Space') keys.fire = true;
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+        if (e.code === 'Space') keys.fire = false;
+      });
+
+      renderer.domElement.addEventListener('pointermove', (e) => {
+        if (pointerActive) {
+          const norm = (e.clientX / window.innerWidth) * 2 - 1;
+          targetX = THREE.MathUtils.clamp(norm * (BOUNDS_X + 1.5), -BOUNDS_X, BOUNDS_X);
+        }
+      });
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        pointerActive = true;
+        const norm = (e.clientX / window.innerWidth) * 2 - 1;
+        targetX = THREE.MathUtils.clamp(norm * (BOUNDS_X + 1.5), -BOUNDS_X, BOUNDS_X);
+        keys.fire = true;
+      });
+      window.addEventListener('pointerup', () => { pointerActive = false; keys.fire = false; });
+
+      document.getElementById('btn-left').addEventListener('pointerdown', () => { keys.right = true; });
+      document.getElementById('btn-left').addEventListener('pointerup', () => { keys.right = false; });
+      document.getElementById('btn-right').addEventListener('pointerdown', () => { keys.left = true; });
+      document.getElementById('btn-right').addEventListener('pointerup', () => { keys.left = false; });
+      document.getElementById('btn-fire').addEventListener('pointerdown', () => { keys.fire = true; });
+      document.getElementById('btn-fire').addEventListener('pointerup', () => { keys.fire = false; });
+
+      btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+      });
+      btnRestart.addEventListener('click', resetGame);
+      overlayBtn.addEventListener('click', resetGame);
+
+      btnEditNames.addEventListener('click', () => {
+        giftNamesInput.value = GIFT_NAMES.join(', ');
+        namesModal.classList.remove('hidden');
+        namesModal.classList.add('flex');
+        setTimeout(() => giftNamesInput.focus(), 50);
+      });
+
+      const closeNamesModal = () => {
+        namesModal.classList.add('hidden');
+        namesModal.classList.remove('flex');
+      };
+
+      const saveGiftNames = () => {
+        const parsed = giftNamesInput.value
+          .split(/[,\u060C]+/)
+          .map(s => s.trim())
+          .filter(Boolean);
+        if (parsed.length > 0) {
+          GIFT_NAMES = parsed;
+          giftNameIndex = 0;
+        }
+        closeNamesModal();
+      };
+
+      namesSaveBtn.addEventListener('click', saveGiftNames);
+      namesCancelBtn.addEventListener('click', closeNamesModal);
+      giftNamesInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveGiftNames();
+        if (e.key === 'Escape') closeNamesModal();
+      });
+
+      btnDownload.addEventListener('click', () => {
+        const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'chicken_invaders_shicooo.html';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      });
+    }
+
+    function initThree() {
+      const container = document.getElementById('game-container');
+      scene = new THREE.Scene();
+
+      camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 0, 21.5);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      enemyGroup = new THREE.Group();
+      bulletGroup = new THREE.Group();
+      eggGroup = new THREE.Group();
+      dropGroup = new THREE.Group();
+      fxGroup = new THREE.Group();
+      starGroup = new THREE.Group();
+      scene.add(starGroup, enemyGroup, bulletGroup, eggGroup, dropGroup, fxGroup);
+
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 1.1);
+      scene.add(hemi);
+      const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+      dir.position.set(5, 10, 15);
+      scene.add(dir);
+
+      buildClouds();
+      buildPlayer();
+      spawnWave(1);
+      updateHUD();
+      bindEvents();
+      animate();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Drift sky clouds
+      clouds.forEach(c => {
+        c.mesh.position.y -= c.speed * dt;
+        if (c.mesh.position.y < -12) {
+          c.mesh.position.y = 12;
+          c.mesh.position.x = (Math.random() - 0.5) * 34;
+        }
+      });
+
+      if (gameActive) {
+        if (fireCooldown > 0) fireCooldown -= dt;
+
+        // Player movement (Full Laptop Arrow Keys + Pointer)
+        const moveSpeed = 14;
+        if (pointerActive) {
+          playerGroup.position.x += (targetX - playerGroup.position.x) * (1 - Math.exp(-14 * dt));
+        } else {
+          if (keys.left) playerGroup.position.x -= moveSpeed * dt;
+          if (keys.right) playerGroup.position.x += moveSpeed * dt;
+          if (keys.up) playerGroup.position.y += moveSpeed * 0.85 * dt;
+          if (keys.down) playerGroup.position.y -= moveSpeed * 0.85 * dt;
+        }
+        playerGroup.position.x = THREE.MathUtils.clamp(playerGroup.position.x, -BOUNDS_X, BOUNDS_X);
+        playerGroup.position.y = THREE.MathUtils.clamp(playerGroup.position.y, -8.2, -1.5);
+        if (keys.fire) fireWeapon();
+
+        // Invulnerability blink
+        if (invulnTimer > 0) {
+          invulnTimer -= dt;
+          playerGroup.visible = Math.floor(invulnTimer * 12) % 2 === 0;
+        } else {
+          playerGroup.visible = true;
+        }
+
+        // Swarm movement
+        const swarmSpeed = 2.0 + wave * 0.4;
+        swarmOffset += swarmDir * swarmSpeed * dt;
+        if (Math.abs(swarmOffset) > 3.2) {
+          swarmOffset = Math.sign(swarmOffset) * 3.2;
+          swarmDir *= -1;
+        }
+        const tNow = clock.elapsedTime;
+        chickens.forEach(ch => {
+          ch.mesh.position.x = ch.baseX + swarmOffset;
+          ch.mesh.position.y = ch.baseY + Math.sin(tNow * 3 + ch.phase) * 0.25;
+          const flap = Math.sin(tNow * 8 + ch.phase) * 0.35;
+          ch.mesh.userData.wL.rotation.z = flap;
+          ch.mesh.userData.wR.rotation.z = -flap;
+        });
+
+        // Egg & Hazard Dropping (faster each stage!)
+        eggTimer -= dt;
+        if (eggTimer <= 0) {
+          spawnEgg();
+          if (wave >= 3 && Math.random() < 0.35) spawnEgg(); // Double drop on harder stages!
+          eggTimer = Math.max(0.26, 1.05 - wave * 0.1) + Math.random() * 0.25;
+        }
+
+        // Update Bullets & Check Hits
+        for (let b = bullets.length - 1; b >= 0; b--) {
+          const bul = bullets[b];
+          bul.mesh.position.x += bul.vx * dt;
+          bul.mesh.position.y += bul.vy * dt;
+
+          let hit = false;
+          for (let c = chickens.length - 1; c >= 0; c--) {
+            const ch = chickens[c];
+            if (Math.abs(bul.mesh.position.x - ch.mesh.position.x) < 0.9 &&
+                Math.abs(bul.mesh.position.y - ch.mesh.position.y) < 0.85) {
+              ch.hp--;
+              spawnParticles(bul.mesh.position.x, bul.mesh.position.y, 0, 0xfacc15, 5);
+              if (ch.hp <= 0) {
+                playSound('chicken');
+                spawnParticles(ch.mesh.position.x, ch.mesh.position.y, 0, 0xffffff, 12);
+                if (Math.random() < 0.25) spawnDrop(ch.mesh.position.x, ch.mesh.position.y);
+                enemyGroup.remove(ch.mesh);
+                chickens.splice(c, 1);
+                score += 100 * wave;
+                updateHUD();
+              }
+              hit = true;
+              break;
+            }
+          }
+          if (hit || bul.mesh.position.y > 11) {
+            bulletGroup.remove(bul.mesh);
+            bullets.splice(b, 1);
+          }
+        }
+
+        // Next Wave when cleared
+        if (chickens.length === 0) {
+          wave++;
+          updateHUD();
+          spawnWave(wave);
+        }
+
+        // Update Drops
+        for (let d = drops.length - 1; d >= 0; d--) {
+          const dr = drops[d];
+          dr.mesh.position.y += dr.vy * dt;
+          if (!dr.isWeapon) dr.mesh.rotation.y += 3.5 * dt; // Spin drumstick gently
+          if (Math.abs(dr.mesh.position.x - playerGroup.position.x) < 1.25 &&
+              Math.abs(dr.mesh.position.y - playerGroup.position.y) < 1.05) {
+            playSound('powerup');
+            if (dr.isWeapon) weaponLevel = Math.min(5, weaponLevel + 1);
+            else score += 250;
+            updateHUD();
+            dropGroup.remove(dr.mesh);
+            drops.splice(d, 1);
+          } else if (dr.mesh.position.y < -10) {
+            dropGroup.remove(dr.mesh);
+            drops.splice(d, 1);
+          }
+        }
+
+        // Update Eggs & Hazards
+        for (let e = eggs.length - 1; e >= 0; e--) {
+          const eg = eggs[e];
+          eg.mesh.position.y += eg.vy * dt;
+          if (eg.isHazard) {
+            eg.mesh.rotation.x += 5 * dt;
+            eg.mesh.rotation.z += 4 * dt;
+          }
+          if (invulnTimer <= 0 && Math.abs(eg.mesh.position.x - playerGroup.position.x) < 1.0 && Math.abs(eg.mesh.position.y - playerGroup.position.y) < 0.9) {
+            playSound('hit');
+            shakeTimer = 0.28; // Screen shake on hit!
+            spawnParticles(playerGroup.position.x, playerGroup.position.y, 0, eg.isHazard ? 0xff6b00 : 0xef4444, 18);
+            eggGroup.remove(eg.mesh);
+            eggs.splice(e, 1);
+            lives--;
+            invulnTimer = 1.6;
+            updateHUD();
+            if (lives <= 0) {
+              gameActive = false;
+              overlayEmoji.textContent = '💥';
+              overlayTitle.textContent = 'انتهت المعركة!';
+              overlayMsg.textContent = `وصلت للمرحلة ${wave} — مجموع نقاطك: ${score}`;
+              overlay.classList.remove('hidden');
+              overlay.classList.add('flex');
+            }
+          } else if (eg.mesh.position.y < -10) {
+            eggGroup.remove(eg.mesh);
+            eggs.splice(e, 1);
+          }
+        }
+      }
+
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.5));
+        if (p.life <= 0) {
+          fxGroup.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      // Screen shake effect on hit
+      if (shakeTimer > 0) {
+        shakeTimer -= dt;
+        camera.position.x = (Math.random() - 0.5) * 0.45;
+        camera.position.y = (Math.random() - 0.5) * 0.45;
+      } else {
+        camera.position.x = 0;
+        camera.position.y = 0;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = initThree;
+  </script>
+</body>
+</html>
